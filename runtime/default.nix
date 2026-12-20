@@ -2,7 +2,7 @@
 #   nix build --impure --expr '(builtins.getFlake "nixpkgs").legacyPackages.x86_64-linux.callPackage ./runtime { }'
 #   sudo ./result/bin/vfs495-setup
 { lib, stdenvNoCC, makeWrapper, gdb, p7zip, gcc, python3, libusb-compat-0_1, curl, coreutils, gnutar, gnugrep
-, gnused, procps, glibc, libusb1 }:
+, gnused, procps, glibc, libusb1, patchelf }:
 
 let
   python = python3.withPackages (ps: with ps; [ cryptography pyusb ]);
@@ -24,7 +24,8 @@ stdenvNoCC.mkDerivation {
     mkdir -p $out/share/vfs495 $out/bin
     cp -r runtime tools $out/share/vfs495/
     makeWrapper $out/share/vfs495/runtime/vfs495-setup $out/bin/vfs495-setup \
-      --prefix PATH : ${lib.makeBinPath [ gdb p7zip gcc python curl coreutils gnutar gnugrep gnused procps glibc.bin ]} \
+      --prefix PATH : ${lib.makeBinPath [ gdb p7zip gcc python curl coreutils gnutar gnugrep gnused procps glibc.bin patchelf ]} \
+      --set-default VFS495_INTERP ${glibc.out}/lib/ld-linux-x86-64.so.2 \
       --set-default VFS495_LIBUSB0 ${libusb-compat-0_1.out}/lib:${libusb1.out}/lib
   '';
   meta.mainProgram = "vfs495-setup";

@@ -19,7 +19,11 @@
 #                           (default: from ldconfig)
 #   VFS495_TOOLS=DIR        the repo's tools/ (default: ../tools next to this script)
 #   VFS495_KEEP_TRACE=DIR   debugging: keep the USB trace and key block there (per-device data, 0600)
-# Needs: curl or wget, md5sum, tar, 7z, gcc, gdb, python3 with cryptography + pyusb, libusb-0.1.
+#   VFS495_INTERP=PATH      run HP's binary with this ELF loader instead of /lib64/ld-linux-x86-64.so.2
+#                           (patchelf on the temporary copy). For NixOS without nix-ld, where that path is
+#                           only a stub; runtime/default.nix sets it to its glibc's loader.
+# Needs: curl or wget, md5sum, tar, 7z, gcc, gdb, python3 with cryptography + pyusb, libusb-0.1
+#        (+ patchelf with VFS495_INTERP).
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
@@ -43,6 +47,8 @@ esac
 for c in md5sum tar 7z gcc gdb python3; do
   command -v "$c" >/dev/null || die "missing: $c"
 done
+[ -z "${VFS495_INTERP:-}" ] || command -v patchelf >/dev/null || die "missing: patchelf (VFS495_INTERP is set)"
+[ -z "${VFS495_INTERP:-}" ] || [ -x "$VFS495_INTERP" ] || die "VFS495_INTERP: no loader at $VFS495_INTERP"
 python3 -c "import cryptography, usb" 2>/dev/null || die "python3 needs cryptography and pyusb"
 
 libusb0=${VFS495_LIBUSB0:-$(dirname "$(ldconfig -p 2>/dev/null | sed -n 's/.*libusb-0\.1\.so\.4 .*=> //p' | head -1)" 2>/dev/null || true)}
@@ -85,6 +91,8 @@ d[off:off + 5] = b"\xe9" + (0x4412b4 - (0x44122d + 5)).to_bytes(4, "little", sig
 open(sys.argv[2], "wb").write(d)
 PY
 chmod 700 bin/validity-sensor-unlocked
+# its interpreter is /lib64/ld-linux-x86-64.so.2: on NixOS (without nix-ld) only a stub that refuses to run it
+[ -z "${VFS495_INTERP:-}" ] || patchelf --set-interpreter "$VFS495_INTERP" bin/validity-sensor-unlocked
 
 # 3. loader shims: empty OpenSSL 0.9.8 stubs (HP's crypto is static), libusb-0.1, the USB logger
 echo 'void __vfs_stub(void){}' > stub.c
